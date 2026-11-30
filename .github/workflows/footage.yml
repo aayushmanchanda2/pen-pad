@@ -1,0 +1,76 @@
+name: Footage
+
+# Records the real app on an iPad simulator while FootageTests plays scripted scenes with a mock Claude.
+# Clips go to the footage-clips branch and the run's artifacts, for the landing page and launch video.
+on:
+  push:
+    branches: ["claude/project-thread-0q41gk"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: footage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: brew install xcodegen xcbeautify
+      - name: Use Xcode 26
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          xcodebuild -version
+      - name: Generate the Xcode project
+        working-directory: App
+        run: xcodegen generate
+      - name: Boot a clean iPad simulator
+        run: |
+          UDID=$(python3 .github/scripts/pick_simulator.py)
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance light || true
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 \
+            --wifiBars 3 --wifiMode active --dataNetwork wifi || true
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project App/PenPad.xcodeproj -scheme PenPad -destination "id=$UDID" \
+            -derivedDataPath build/dd | xcbeautify --renderer github-actions
+      - name: Record each scene
+        run: |
+          mkdir -p clips
+          for t in testHero testLeaves testLesson testTicTacToe; do
+            xcrun simctl io "$UDID" recordVideo --codec=h264 --force "clips/$t.mp4" &
+            REC=$!
+            sleep 2
+            xcodebuild test-without-building -project App/PenPad.xcodeproj -scheme PenPad -destination "id=$UDID" \
+              -derivedDataPath build/dd -only-testing:"PenPadUITests/FootageTests/$t" | xcbeautify --renderer github-actions \
+              || echo "::warning::$t failed"
+            sleep 1
+            kill -INT $REC
+            wait $REC || true
+          done
+          ls -la clips
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: footage
+          path: clips
+          if-no-files-found: ignore
+      - name: Publish clips to the footage-clips branch
+        if: always()
+        run: |
+          [ -d clips ] || exit 0
+          cd clips
+          git init -q -b footage-clips
+          git add .
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Footage for $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" footage-clips
