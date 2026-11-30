@@ -56,6 +56,25 @@ enum FootageScene: String {
     var question: String {
         switch self {
         case .hero: return "how do I get it"
+        case .leaves: return "why do leaves change color"
+        case .lesson, .ttt: return "teach me binary search"
+        }
+    }
+
+    func reply(ink: CGRect) -> BoardReply? {
+        let x = Double(ink.minX), y = Double(ink.maxY) + 40
+        func write(_ text: String, x: Double, y: Double, width: Double = 700) -> BoardAction {
+            BoardAction(type: "write", text: text, x: x, y: y, width: width, shape: "none", points: [], color: "claude")
+        }
+        func draw(_ shape: String, _ points: [[Double]], color: String = "claude") -> BoardAction {
+            BoardAction(type: "draw", text: "", x: 0, y: 0, width: 0, shape: shape, points: points, color: color)
+        }
+        let underline = draw("line", [[Double(ink.minX) - 6, Double(ink.maxY) + 12], [Double(ink.maxX) + 10, Double(ink.maxY) + 8]])
+        switch self {
+        case .hero:
+            return BoardReply(say: "", mode: "partner",
+                              actions: [underline, write("Grab your iPad and Pencil, then ask me anything like this", x: x, y: y + 10)],
+                              skill_map: SkillMap(topic: "", skills: []), notes: "", next: "")
         case .leaves:
             // The answer, a leaf drawn beside it, and a sticky to try. Nothing overlaps the words.
             let lx = x + 650, ly = y - 20, size = 130.0
