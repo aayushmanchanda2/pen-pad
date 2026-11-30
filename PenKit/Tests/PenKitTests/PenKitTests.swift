@@ -18,7 +18,7 @@ struct Golden: Decodable {
 final class PenKitTests: XCTestCase {
     static let pen: Pen = try! Pen()
     static let golden: Golden = {
-        let url = Bundle.module.url(forResource: "Fixtures/golden", withExtension: "json")!
+        let url = Bundle.module.url(forResource: "golden", withExtension: "json", subdirectory: "Fixtures")!
         return try! JSONDecoder().decode(Golden.self, from: Data(contentsOf: url))
     }()
 

@@ -43,7 +43,7 @@ struct SettingsView: View {
 
                 Section("Claude's handwriting") {
                     Picker("Hand", selection: $hand) {
-                        ForEach(Hands.all, id: \.id) { Text($0.label).tag($0.id) }
+                        ForEach(Hand.all) { Text($0.label).tag($0.id) }
                     }
                     VStack(alignment: .leading) {
                         Text("Size")

@@ -19,13 +19,16 @@ enum ClaudeModel: String, CaseIterable, Identifiable {
 }
 
 /// The handwriting styles offered in Settings: PenGPT writers that read clearly.
-enum Hands {
-    static let all: [(id: String, label: String)] = [
-        ("wsqyb", "Clear cursive"),
-        ("xi7dy", "Neat print"),
-        ("sam", "Sam (PenGPT's author)"),
-        ("g6h4k", "Round print"),
-        ("zzuj8", "Wide print"),
+struct Hand: Identifiable {
+    let id: String
+    let label: String
+
+    static let all = [
+        Hand(id: "wsqyb", label: "Clear cursive"),
+        Hand(id: "xi7dy", label: "Neat print"),
+        Hand(id: "sam", label: "Sam (PenGPT's author)"),
+        Hand(id: "g6h4k", label: "Round print"),
+        Hand(id: "zzuj8", label: "Wide print"),
     ]
 }
 
