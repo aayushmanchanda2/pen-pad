@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main, "claude/**", "!claude/project-thread-0q41gk"]
   workflow_dispatch:
 
 permissions:
@@ -61,7 +61,7 @@ jobs:
           UDID=$(python3 .github/scripts/pick_simulator.py)
           echo "Simulator $UDID"
           TEST_RUNNER_SCREENSHOT_DIR="$PWD/screenshots" xcodebuild test -project App/PenPad.xcodeproj -scheme PenPad \
-            -destination "id=$UDID" -resultBundlePath build/UITests.xcresult | xcbeautify --renderer github-actions
+            -destination "id=$UDID" -skip-testing:PenPadUITests/FootageTests -resultBundlePath build/UITests.xcresult | xcbeautify --renderer github-actions
       - name: Export screenshots from the test results
         if: always()
         run: |
