@@ -37,7 +37,7 @@ final class FootageTests: XCTestCase {
 
     func testLesson() {
         let app = launch("lesson")
-        ask(app)
+        ask(app, reply: 24)
         app.buttons["backButton"].firstMatch.tap()
         sleep(4)
     }
