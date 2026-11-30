@@ -33,7 +33,10 @@ final class BoardSession: ObservableObject {
         canvas.initialViewport = board.viewport
         let id = board.id
         canvas.assetURL = { [store] name in store.assetURL(id, name) }
-        canvas.onUserBeganInk = { [weak self] in self?.autoTimer?.invalidate() }
+        canvas.onUserBeganInk = { [weak self] in
+            self?.autoTimer?.invalidate()
+            self?.canvas.hideHint()
+        }
         canvas.onUserEndedInk = { [weak self] in self?.userEndedInk() }
         canvas.onDrawingChanged = { [weak self] in self?.scheduleSave() }
         canvas.onCardsChanged = { [weak self] in self?.scheduleSave() }
@@ -70,6 +73,7 @@ final class BoardSession: ObservableObject {
         guard !thinking else { pendingSend = true; return }
         thinking = true
         message = nil
+        canvas.hideHint()
         let newInk = canvas.inkBounds(after: min(lastStrokeCount, canvas.strokeCount))
         canvas.showThinking(near: newInk)
         let snap = canvas.snapshot()
@@ -82,8 +86,8 @@ final class BoardSession: ObservableObject {
         Task {
             do {
                 let (reply, raw) = try await brain.reply(to: input)
-                canvas.hideThinking()
                 await apply(reply, snapshot: snap)
+                canvas.hideThinking()
                 board.history.append(Turn(user: text, reply: raw))
                 if board.history.count > 40 { board.history.removeFirst(board.history.count - 40) }
             } catch {
@@ -113,11 +117,17 @@ final class BoardSession: ObservableObject {
     // MARK: Applying Claude's reply
 
     func apply(_ reply: BoardReply, snapshot s: BoardSnapshot) async {
-        if let m = Mode(rawValue: reply.mode) { board.mode = m }
+        if let m = Mode(rawValue: reply.mode), m != board.mode {
+            withAnimation(Theme.spring) { board.mode = m }
+        }
         if !reply.notes.isEmpty { board.notes = reply.notes }
+        if !reply.next.isEmpty { board.next = reply.next }
+        var raised: Set<String> = []
         if !reply.skill_map.topic.isEmpty {
+            let before = Dictionary(board.skillMap?.skills.map { ($0.name, $0.level) } ?? [], uniquingKeysWith: { a, _ in a })
+            raised = Set(reply.skill_map.skills.filter { $0.level > (before[$0.name] ?? $0.level) }.map(\.name))
             board.skillMap = reply.skill_map
-            upsertSkillCard(reply.skill_map)
+            upsertSkillCard(reply.skill_map, raised: raised)
         }
         if Prefs.speak, !reply.say.isEmpty {
             try? AVAudioSession.sharedInstance().setCategory(.playback, options: .duckOthers)
@@ -131,18 +141,53 @@ final class BoardSession: ObservableObject {
             default: break
             }
         }
+        if !raised.isEmpty { await celebrate() }
+    }
+
+    /// A level went up: a quiet chime, a success tap, and a small star by the skill map. Nothing bigger.
+    private func celebrate() async {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Chime.play(.levelUp)
+        guard let card = canvas.cards.first(where: { $0.kind == .skillMap }) else { return }
+        let r = lineHeight * 0.45
+        let c = CGPoint(x: card.x + card.width + r * 1.6, y: card.y + r * 1.4)
+        let star = (0...10).map { i -> CGPoint in
+            let a = -CGFloat.pi / 2 + CGFloat(i) * .pi / 5
+            let k = i % 2 == 0 ? r : r * 0.45
+            return CGPoint(x: c.x + k * cos(a), y: c.y + k * sin(a))
+        }
+        await canvas.animate([Self.stroke(Self.densify(star, step: max(2, 5 / canvas.zoom)), color: Ink.claude,
+                                          width: max(1.5, 2.6 / canvas.zoom))], speed: 700 / canvas.zoom)
     }
 
     /// Board points per written line at the current zoom.
     private var lineHeight: CGFloat { CGFloat(Prefs.inkSize) / canvas.zoom }
 
     private func write(_ a: BoardAction, _ s: BoardSnapshot) async {
-        let text = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let widthBoard = a.width > 0 ? CGFloat(a.width) / s.scale : s.size.width / s.scale * 0.45
+        await writeText(a.text, at: s.toBoard(a.x, a.y), width: widthBoard)
+    }
+
+    /// Write on the board without asking Claude, for local moments like a finished focus timer.
+    func writeLocally(_ text: String) async {
+        let v = canvas.visibleRect
+        var origin = CGPoint(x: v.minX + v.width * 0.1, y: v.minY + v.height * 0.2)
+        if let b = canvas.inkBounds(after: max(0, canvas.strokeCount - 40)),
+           v.contains(CGPoint(x: b.minX, y: b.maxY + lineHeight * 1.6)) {
+            origin = CGPoint(x: b.minX, y: b.maxY + lineHeight * 0.6)
+        }
+        canvas.showThinking(near: CGRect(origin: origin, size: .zero))
+        await writeText(text, at: origin, width: v.width * 0.45)
+        canvas.hideThinking()
+        lastStrokeCount = canvas.strokeCount
+        save()
+    }
+
+    private func writeText(_ raw: String, at origin: CGPoint, width widthBoard: CGFloat) async {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
-        let origin = s.toBoard(a.x, a.y)
         let lh = lineHeight
         let unit = lh / 0.55
-        let widthBoard = a.width > 0 ? CGFloat(a.width) / s.scale : s.size.width / s.scale * 0.45
         guard !Prefs.typed, let pen = await PenEngine.shared.value else {
             return typed(text, at: origin, width: widthBoard)
         }
@@ -211,9 +256,12 @@ final class BoardSession: ObservableObject {
             let (c, rx, ry): (CGPoint, CGFloat, CGFloat) = pts.count >= 2
                 ? (CGPoint(x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2), abs(pts[1].x - pts[0].x) / 2, abs(pts[1].y - pts[0].y) / 2)
                 : (at, m, m)
+            // A hand-drawn loop: slightly uneven, overshooting where it closes.
+            let phase = CGFloat.random(in: 0...(2 * .pi))
             paths.append((0...52).map { i in
-                let t = -CGFloat.pi / 2 + 2 * .pi * 1.04 * CGFloat(i) / 52
-                return CGPoint(x: c.x + rx * cos(t), y: c.y + ry * sin(t))
+                let t = -CGFloat.pi / 2 + 2 * .pi * 1.06 * CGFloat(i) / 52
+                let wobble = 1 + 0.035 * sin(3 * t + phase)
+                return CGPoint(x: c.x + rx * wobble * cos(t), y: c.y + ry * wobble * sin(t))
             })
         case "tick":
             paths.append([CGPoint(x: at.x, y: at.y + m * 0.55), CGPoint(x: at.x + m * 0.35, y: at.y + m * 0.9), CGPoint(x: at.x + m, y: at.y)])
@@ -233,18 +281,20 @@ final class BoardSession: ObservableObject {
         canvas.addCard(Card(kind: .sticky, x: p.x, y: p.y, width: 240, height: 200, text: a.text, byClaude: true))
     }
 
-    private func upsertSkillCard(_ map: SkillMap) {
+    private func upsertSkillCard(_ map: SkillMap, raised: Set<String>) {
         let text = map.skills.map { "\($0.name)|\(max(0, min(5, $0.level)))|\($0.focus ? 1 : 0)" }.joined(separator: "\n")
-        let height = 70 + 31 * Double(map.skills.count)
+        let width = Double(SkillMapView.width)
+        let height = Double(SkillMapView.height(title: map.topic, skills: SkillMapView.parse(text)))
         if var c = canvas.cards.first(where: { $0.kind == .skillMap }) {
             c.text = text
             c.title = map.topic
+            c.width = width
             c.height = height
-            canvas.updateCard(c)
+            canvas.updateCard(c, raised: raised)
         } else {
             let v = canvas.visibleRect
             let z = canvas.zoom
-            canvas.addCard(Card(kind: .skillMap, x: v.maxX - 380 - 24 / z, y: v.minY + 90 / z, width: 380, height: height,
+            canvas.addCard(Card(kind: .skillMap, x: v.maxX - width - 24 / z, y: v.minY + 90 / z, width: width, height: height,
                                 text: text, color: "white", title: map.topic, byClaude: true))
         }
     }
@@ -293,8 +343,33 @@ final class BoardSession: ObservableObject {
     }
 
     func setMode(_ m: Mode) {
-        board.mode = m
+        withAnimation(Theme.spring) { board.mode = m }
         save()
+    }
+
+    // MARK: Starting
+
+    /// On an empty board, Claude's faint first line: one open question, gone as soon as they write.
+    func showStarterIfEmpty() async {
+        guard canvas.strokeCount == 0, canvas.cards.isEmpty, !canvas.hasHint else { return }
+        guard let pen = await PenEngine.shared.value else { return }
+        let hand = Prefs.hand
+        let words = await Task.detached(priority: .userInitiated) {
+            PenKit.layout(pen.write("What are we working on?", writer: hand), lineWidth: 16)
+        }.value
+        let all = words.flatMap { $0 }
+        guard canvas.strokeCount == 0, let minX = all.map(\.x).min(), let minY = all.map(\.y).min() else { return }
+        let v = canvas.visibleRect
+        let lh = lineHeight * 1.15
+        let unit = lh / 0.55
+        let origin = CGPoint(x: v.minX + v.width * 0.1, y: v.minY + v.height * 0.2)
+        let strokes = words.flatMap { word in
+            strokeRanges(word).map { r in
+                Self.stroke(word[r].map { CGPoint(x: origin.x + ($0.x - minX) * unit, y: origin.y + ($0.y - minY) * unit) },
+                            color: Ink.claude, width: max(1.2, lh * 0.075))
+            }
+        }
+        canvas.showHint(strokes)
     }
 
     // MARK: Saving
@@ -316,6 +391,7 @@ final class BoardSession: ObservableObject {
     // MARK: Demo content for UI tests and screenshots
 
     func seedDemo(_ kind: String) async {
+        canvas.hideHint(animated: false)
         let v = canvas.visibleRect
         let lh = lineHeight
         if kind == "ttt" {

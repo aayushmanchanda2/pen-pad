@@ -53,7 +53,8 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     private let toolPicker = PKToolPicker()
     private var cardViews: [UUID: CardView] = [:]
     private var didSetViewport = false
-    private var thinkingView: ThinkingDots?
+    private var nib: NibView?
+    private var hintLayers: [CAShapeLayer] = []
 
     var initialViewport: Viewport?
     var assetURL: (String) -> URL = { URL(fileURLWithPath: $0) }
@@ -123,6 +124,20 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         canvas.becomeFirstResponder()
     }
 
+    /// Hide the tool picker while a sheet or popover covers the board.
+    func setToolPickerVisible(_ visible: Bool) {
+        toolPicker.setVisible(visible, forFirstResponder: canvas)
+        if visible { canvas.becomeFirstResponder() }
+    }
+
+    /// Replace the ink so that Undo (in the tool picker, or three-finger swipe) brings the old ink back.
+    func setDrawing(_ d: PKDrawing, actionName: String) {
+        let old = canvas.drawing
+        canvas.undoManager?.registerUndo(withTarget: self) { $0.setDrawing(old, actionName: actionName) }
+        canvas.undoManager?.setActionName(actionName)
+        canvas.drawing = d
+    }
+
     func focusCanvas() { canvas.becomeFirstResponder() }
 
     private func updateContentSize() {
@@ -169,6 +184,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         updateContentSize()
         syncLayers()
+        nib?.setZoom(canvas.zoomScale)
     }
 
     func pencilInteractionDidTap(_ interaction: UIPencilInteraction) { onPencilDoubleTap?() }
@@ -202,9 +218,17 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
 
     private func animate(_ strokes: [PKStroke], speed: CGFloat, completion: @escaping () -> Void) {
         guard !strokes.isEmpty else { completion(); return }
+        hideHint()
         let now = overlay.layer.convertTime(CACurrentMediaTime(), from: nil)
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
         var t: CFTimeInterval = 0
         var layers: [CAShapeLayer] = []
+        var lastEnd: CGPoint?
+        let pen = nib ?? NibView(zoom: canvas.zoomScale)
+        if nib == nil { overlay.addSubview(pen) }
+        nib = pen
+        pen.stopThinking()
+        let ease = CAMediaTimingFunction(name: .easeInEaseOut)
         for s in strokes {
             let pts = s.path.map(\.location)
             guard let first = pts.first else { continue }
@@ -214,7 +238,12 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             if pts.count == 1 { path.addLine(to: CGPoint(x: first.x + 0.5, y: first.y)) }
             var length: CGFloat = 0
             for (a, b) in zip(pts, pts.dropFirst()) { length += hypot(b.x - a.x, b.y - a.y) }
-            let duration = max(0.03, Double(length / speed))
+            // A short lift between strokes, a longer one between words, like a hand moving on.
+            if let e = lastEnd {
+                t += hypot(first.x - e.x, first.y - e.y) > speed * 0.05 ? 0.11 : 0.03
+            }
+            lastEnd = pts.last
+            let duration = max(0.04, Double(length / speed))
             let l = CAShapeLayer()
             l.path = path.cgPath
             l.strokeColor = s.ink.color.cgColor
@@ -222,44 +251,104 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             l.lineWidth = s.path.first?.size.width ?? 3
             l.lineCap = .round
             l.lineJoin = .round
-            let a = CABasicAnimation(keyPath: "strokeEnd")
+            let a = CABasicAnimation(keyPath: reduceMotion ? "opacity" : "strokeEnd")
             a.fromValue = 0
             a.toValue = 1
             a.beginTime = now + t
-            a.duration = duration
+            a.duration = reduceMotion ? 0.2 : duration
+            a.timingFunction = ease
             a.fillMode = .backwards
             l.add(a, forKey: "write")
             overlay.layer.addSublayer(l)
             layers.append(l)
-            t += duration + 0.025
+            if !reduceMotion {
+                let ride = CAKeyframeAnimation(keyPath: "position")
+                ride.path = path.cgPath
+                ride.calculationMode = .paced
+                ride.beginTime = now + t
+                ride.duration = duration
+                ride.timingFunction = ease
+                ride.fillMode = .forwards
+                ride.isRemovedOnCompletion = false
+                pen.layer.add(ride, forKey: "ride\(layers.count)")
+            }
+            t += reduceMotion ? 0.02 : duration
         }
+        if let e = lastEnd { pen.center = e }
         DispatchQueue.main.asyncAfter(deadline: .now() + t + 0.05) { [weak self] in
             if let self {
                 var d = self.canvas.drawing
                 d.strokes.append(contentsOf: strokes)
-                self.canvas.drawing = d
+                self.setDrawing(d, actionName: "Claude's Writing")
             }
             layers.forEach { $0.removeFromSuperlayer() }
             completion()
         }
     }
 
+    /// Claude's pen nib: a terracotta dot that breathes while Claude thinks and rides the ink while Claude writes.
     func showThinking(near rect: CGRect?) {
-        hideThinking()
         let z = canvas.zoomScale
-        let v = ThinkingDots()
-        let size = CGSize(width: 64 / z, height: 28 / z)
-        let anchor = rect.map { CGPoint(x: $0.maxX + 16 / z, y: $0.midY - size.height / 2) }
-            ?? CGPoint(x: visibleRect.midX - size.width / 2, y: visibleRect.midY)
-        v.frame = CGRect(origin: anchor, size: size)
-        overlay.addSubview(v)
-        thinkingView = v
+        let anchor = rect.map { CGPoint(x: $0.maxX + 28 / z, y: $0.midY) }
+            ?? CGPoint(x: visibleRect.midX, y: visibleRect.midY)
+        let pen = nib ?? NibView(zoom: z)
+        if nib == nil { overlay.addSubview(pen) }
+        nib = pen
+        pen.layer.removeAllAnimations()
+        pen.center = anchor
+        pen.startThinking()
     }
 
+    /// Lift the nib away when Claude is done.
     func hideThinking() {
-        thinkingView?.removeFromSuperview()
-        thinkingView = nil
+        guard let pen = nib else { return }
+        nib = nil
+        UIView.animate(withDuration: 0.2, delay: 0.05, options: [.beginFromCurrentState]) {
+            pen.alpha = 0
+            pen.transform = pen.transform.scaledBy(x: 0.5, y: 0.5)
+        } completion: { _ in pen.removeFromSuperview() }
     }
+
+    // MARK: Starter hint
+
+    /// Faint handwriting on an empty board, gone as soon as they start.
+    func showHint(_ strokes: [PKStroke]) {
+        hideHint(animated: false)
+        for s in strokes {
+            let pts = s.path.map(\.location)
+            guard let first = pts.first else { continue }
+            let path = UIBezierPath()
+            path.move(to: first)
+            for p in pts.dropFirst() { path.addLine(to: p) }
+            let l = CAShapeLayer()
+            l.path = path.cgPath
+            l.strokeColor = Ink.claude.withAlphaComponent(0.38).cgColor
+            l.fillColor = nil
+            l.lineWidth = s.path.first?.size.width ?? 3
+            l.lineCap = .round
+            l.lineJoin = .round
+            overlay.layer.addSublayer(l)
+            hintLayers.append(l)
+        }
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = 0.6
+        hintLayers.forEach { $0.add(fade, forKey: "in") }
+    }
+
+    func hideHint(animated: Bool = true) {
+        let old = hintLayers
+        hintLayers = []
+        guard animated else { old.forEach { $0.removeFromSuperlayer() }; return }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.25)
+        CATransaction.setCompletionBlock { old.forEach { $0.removeFromSuperlayer() } }
+        old.forEach { $0.opacity = 0 }
+        CATransaction.commit()
+    }
+
+    var hasHint: Bool { !hintLayers.isEmpty }
 
     // MARK: Cards
 
@@ -274,32 +363,41 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         var c = card
         c.z = (cards.map(\.z).max() ?? 0) + 1
         cards.append(c)
-        addView(for: c)
+        addView(for: c).appear(delay: 0)
+        hideHint()
         onCardsChanged?()
     }
 
-    func updateCard(_ card: Card) {
+    /// Replace a card in place. `raised` names skills whose level just went up, so the skill map can show it.
+    func updateCard(_ card: Card, raised: Set<String> = []) {
         guard let i = cards.firstIndex(where: { $0.id == card.id }) else { return addCard(card) }
         cards[i] = card
         cardViews[card.id]?.removeFromSuperview()
-        addView(for: card)
+        addView(for: card, raised: raised)
         onCardsChanged?()
     }
 
-    private func addView(for card: Card) {
-        let v = CardView(card: card, assetURL: assetURL)
+    func cardFrame(_ id: UUID) -> CGRect? { cards.first(where: { $0.id == id })?.frame }
+
+    private func removeCard(_ id: UUID) {
+        guard let card = cards.first(where: { $0.id == id }) else { return }
+        cards.removeAll { $0.id == id }
+        cardViews[id]?.removeFromSuperview()
+        cardViews[id] = nil
+        canvas.undoManager?.registerUndo(withTarget: self) { $0.addCard(card) }
+        canvas.undoManager?.setActionName("Delete Card")
+        onCardsChanged?()
+    }
+
+    @discardableResult
+    private func addView(for card: Card, raised: Set<String> = []) -> CardView {
+        let v = CardView(card: card, assetURL: assetURL, raised: raised)
         v.onChange = { [weak self] c in
             guard let self, let i = self.cards.firstIndex(where: { $0.id == c.id }) else { return }
             self.cards[i] = c
             self.onCardsChanged?()
         }
-        v.onDelete = { [weak self] id in
-            guard let self else { return }
-            self.cards.removeAll { $0.id == id }
-            self.cardViews[id]?.removeFromSuperview()
-            self.cardViews[id] = nil
-            self.onCardsChanged?()
-        }
+        v.onDelete = { [weak self] id in self?.removeCard(id) }
         v.onFront = { [weak self] id in
             guard let self, let i = self.cards.firstIndex(where: { $0.id == id }) else { return }
             self.cards[i].z = (self.cards.map(\.z).max() ?? 0) + 1
@@ -311,6 +409,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         cardsLayer.addSubview(v)
         cardViews[card.id] = v
         canvas.panGestureRecognizer.require(toFail: v.pan)
+        return v
     }
 
     // MARK: Snapshot
@@ -360,34 +459,60 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     }
 }
 
-/// Three pulsing dots where Claude is about to write.
-final class ThinkingDots: UIView {
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+/// Claude's pen nib. Sized in screen points, so it keeps its size at any zoom.
+final class NibView: UIView {
+    private let dot = CALayer()
+    private let halo = CALayer()
+
+    init(zoom: CGFloat) {
+        super.init(frame: CGRect(x: 0, y: 0, width: 28, height: 28))
         isUserInteractionEnabled = false
         accessibilityIdentifier = "thinking"
+        halo.backgroundColor = Ink.claude.withAlphaComponent(0.22).cgColor
+        halo.frame = bounds
+        halo.cornerRadius = 14
+        dot.backgroundColor = Ink.claude.cgColor
+        dot.frame = bounds.insetBy(dx: 10, dy: 10)
+        dot.cornerRadius = 4
+        dot.shadowColor = Ink.claude.cgColor
+        dot.shadowOpacity = 0.5
+        dot.shadowRadius = 3
+        dot.shadowOffset = .zero
+        layer.addSublayer(halo)
+        layer.addSublayer(dot)
+        setZoom(zoom)
+        alpha = 0
+        UIView.animate(withDuration: 0.2) { self.alpha = 1 }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        layer.sublayers?.forEach { $0.removeFromSuperlayer() }
-        let d = bounds.height * 0.32
-        for i in 0..<3 {
-            let dot = CALayer()
-            dot.backgroundColor = Ink.claude.cgColor
-            dot.cornerRadius = d / 2
-            dot.frame = CGRect(x: bounds.width * (0.2 + 0.3 * CGFloat(i)) - d / 2, y: bounds.midY - d / 2, width: d, height: d)
-            let a = CABasicAnimation(keyPath: "opacity")
-            a.fromValue = 0.2
-            a.toValue = 1
-            a.duration = 0.5
-            a.autoreverses = true
-            a.repeatCount = .infinity
-            a.beginTime = CACurrentMediaTime() + 0.15 * Double(i)
-            dot.add(a, forKey: "pulse")
-            layer.addSublayer(dot)
-        }
+    func setZoom(_ z: CGFloat) {
+        let k = 1 / max(z, 0.01)
+        transform = CGAffineTransform(scaleX: k, y: k)
+    }
+
+    func startThinking() {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        let breathe = CABasicAnimation(keyPath: "transform.scale")
+        breathe.fromValue = 0.7
+        breathe.toValue = 1.15
+        breathe.duration = 0.7
+        breathe.autoreverses = true
+        breathe.repeatCount = .infinity
+        breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        halo.add(breathe, forKey: "breathe")
+        let glow = CABasicAnimation(keyPath: "opacity")
+        glow.fromValue = 0.5
+        glow.toValue = 1
+        glow.duration = 0.7
+        glow.autoreverses = true
+        glow.repeatCount = .infinity
+        halo.add(glow, forKey: "glow")
+    }
+
+    func stopThinking() {
+        halo.removeAllAnimations()
+        halo.opacity = 0.6
     }
 }

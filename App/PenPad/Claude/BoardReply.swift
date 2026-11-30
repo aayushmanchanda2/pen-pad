@@ -12,6 +12,8 @@ struct BoardReply: Codable, Equatable {
     var skill_map: SkillMap
     /// Private teaching notes carried to the next turn. Empty means "keep the previous notes".
     var notes: String
+    /// The very next step for them, in a few words, shown on the board list. Empty means "keep the previous one".
+    var next: String
 }
 
 struct BoardAction: Codable, Equatable {
@@ -58,7 +60,7 @@ enum ReplySchema {
         ]
         return [
             "type": "object", "additionalProperties": false,
-            "required": ["say", "mode", "actions", "skill_map", "notes"],
+            "required": ["say", "mode", "actions", "skill_map", "notes", "next"],
             "properties": [
                 "say": ["type": "string"],
                 "mode": ["type": "string", "enum": ["partner", "teach", "play", "answer"]],
@@ -69,6 +71,7 @@ enum ReplySchema {
                     "properties": ["topic": ["type": "string"], "skills": ["type": "array", "items": skill]],
                 ],
                 "notes": ["type": "string"],
+                "next": ["type": "string"],
             ],
         ]
     }()

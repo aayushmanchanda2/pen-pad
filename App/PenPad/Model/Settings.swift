@@ -42,6 +42,7 @@ enum Prefs {
     static let speakKey = "speakReplies"
     static let fingerDrawsKey = "fingerDraws"
     static let typedKey = "typedReplies"
+    static let soundsKey = "sounds"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -53,6 +54,7 @@ enum Prefs {
             speakKey: false,
             fingerDrawsKey: false,
             typedKey: false,
+            soundsKey: true,
         ])
     }
 

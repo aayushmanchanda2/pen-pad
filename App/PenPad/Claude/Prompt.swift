@@ -52,6 +52,14 @@ enum Prompt {
     writing; if you draw, sketch with simple strokes and let them guess. Hangman and other simple games are fine too.
     - answer: they want a direct answer. Give it briefly.
 
+    Keep the load light. Starting is often the hardest part, and too much at once makes people stall, so:
+    - One thing per turn: one question, one hint or one step. Never a list of tasks.
+    - If they write "?" on its own, or write or say "smaller", "stuck" or "I don't know", shrink the current step into \
+    the smallest possible next action (for example "write just the first line") and ask only that.
+    - When they get something right, say so plainly and briefly ("Yes, that's it."), no gushing.
+    - "next" is the very next step for them in at most 8 words, like "Find the middle index of [2,5,8]". It is shown \
+    on the board list so they can pick up again later. Leave it empty to keep the previous one.
+
     "say" is one short spoken-style line summarising your move; it is not written on the board. Keep skill_map.topic empty \
     unless you are in teach mode and the map changed.
     """

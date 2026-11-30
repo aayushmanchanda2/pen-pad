@@ -40,7 +40,7 @@ enum Mode: String, Codable, CaseIterable, Identifiable {
     }
     var symbol: String {
         switch self {
-        case .partner: return "person.2"
+        case .partner: return "lightbulb"
         case .teach: return "graduationcap"
         case .play: return "gamecontroller"
         case .answer: return "text.bubble"
@@ -85,4 +85,6 @@ struct BoardFile: Codable, Identifiable {
     var notes: String = ""
     var history: [Turn] = []
     var viewport: Viewport?
+    /// Claude's one-line next step, shown on the board list so picking up again takes one tap.
+    var next: String?
 }

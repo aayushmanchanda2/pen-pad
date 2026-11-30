@@ -19,7 +19,8 @@ struct PenPadApp: App {
         WindowGroup {
             BoardListView()
                 .environmentObject(store)
-                .tint(Color(Ink.claude))
+                .tint(Theme.ink)
+                .preferredColorScheme(.light)
         }
     }
 }
