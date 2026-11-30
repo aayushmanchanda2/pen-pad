@@ -18,7 +18,7 @@ struct MockBrain: BoardBrain {
             reply = r
         } else if !hasKey && !Prefs.forceMock {
             reply = BoardReply(say: "I need a key first.", mode: "partner",
-                               actions: [write("Hi! Add your Claude key in Settings, then write to me.", x: below.x, y: below.y)],
+                               actions: [write("Hi! Add your Claude key in Settings, then ask me anything", x: below.x, y: below.y)],
                                skill_map: SkillMap(topic: "", skills: []), notes: "", next: "")
         } else if spoken.contains("tic") || ProcessInfo.processInfo.arguments.contains("ttt") {
             // Draw an O in the middle-right cell of a grid around the newest ink.
@@ -73,7 +73,7 @@ enum FootageScene: String {
         switch self {
         case .hero:
             return BoardReply(say: "", mode: "partner",
-                              actions: [underline, write("Grab your iPad and Pencil. Then just write to me, like this.", x: x, y: y + 10)],
+                              actions: [underline, write("Grab your iPad and Pencil, then ask me anything like this", x: x, y: y + 10)],
                               skill_map: SkillMap(topic: "", skills: []), notes: "", next: "")
         case .leaves:
             // A leaf outline drawn beside the question, then the answer, an arrow, and a sticky to try.
