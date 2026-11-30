@@ -24,9 +24,9 @@ struct Hand: Identifiable {
     let label: String
 
     static let all = [
+        Hand(id: "ip5mm", label: "Clean print"),
         Hand(id: "wsqyb", label: "Clear cursive"),
         Hand(id: "xi7dy", label: "Neat print"),
-        Hand(id: "ip5mm", label: "Clean print"),
         Hand(id: "sam", label: "Sam (PenGPT's author)"),
         Hand(id: "g6h4k", label: "Round print"),
         Hand(id: "zzuj8", label: "Wide print"),
@@ -48,7 +48,7 @@ enum Prefs {
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             modelKey: ClaudeModel.opus.rawValue,
-            handKey: "wsqyb",
+            handKey: "ip5mm",
             inkSizeKey: 34.0,
             autoSendKey: true,
             autoSendDelayKey: 1.5,
@@ -61,7 +61,7 @@ enum Prefs {
 
     static var d: UserDefaults { .standard }
     static var model: ClaudeModel { ClaudeModel(rawValue: d.string(forKey: modelKey) ?? "") ?? .opus }
-    static var hand: String { d.string(forKey: handKey) ?? "wsqyb" }
+    static var hand: String { d.string(forKey: handKey) ?? "ip5mm" }
     /// Height of one written line on screen, in points.
     static var inkSize: Double { d.double(forKey: inkSizeKey) }
     static var autoSend: Bool { d.bool(forKey: autoSendKey) }
