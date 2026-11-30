@@ -65,7 +65,7 @@ Sticky note, text, image (Photos or Files), audio (record or import, with a tran
 | # | Question | Decision | Why |
 |---|---|---|---|
 | D1 | Native or web? | Native Swift, SwiftUI with PencilKit, iPadOS 17 and later | The owner's call. PencilKit gives the Notes and Freeform Pencil feel |
-| D2 | How does PenGPT run on the iPad? | A Swift port of `inference/pen.py` (the handwriting path), tested against the Python output token for token | Native, small (5.8 MB model), and testable in the cloud on Linux. A web view would mean shipping a browser runtime for one feature |
+| D2 | How does PenGPT run on the iPad? | A Swift port of `inference/pen.py` (the handwriting path), tested against the Python output token for token. Done: `PenKit`, see ADR 2 | Native, small (5.8 MB model), and testable in the cloud on Linux. A web view would mean shipping a browser runtime for one feature |
 | D3 | Where does the API key live? | Pasted once into Settings and kept in the iPad Keychain. Never in code or the repo | One user, one device. No server to run. A spend limit on the key caps the risk |
 | D4 | Which model? | `claude-opus-5-5` at low effort by default, with Sonnet 5.5 and Haiku 5.5 selectable in Settings | Teaching quality comes first; low effort keeps replies fast. Cost is about 1 to 2 cents a turn |
 | D5 | How does Claude know where things are? | Pen Pad sends a snapshot of the visible board with a faint labelled coordinate grid, and Claude answers in those coordinates. Pen Pad snaps handwriting into the nearest clear space | Image models place things more accurately against a visible grid |
@@ -73,6 +73,8 @@ Sticky note, text, image (Photos or Files), audio (record or import, with a tran
 | D7 | Install | Unsigned `.ipa` built by GitHub Actions, shared with AppDrop, signed with the owner's free Apple ID | The owner's call, 2026-11-30 |
 | D8 | Build where? | GitHub Actions macOS runners on a public repo | Nothing installed on the owner's Mac, and free minutes |
 | D9 | Data | Boards saved as files in the app's Documents folder, visible in the Files app, with an export button | A 7-day reinstall can wipe app data. Files are the backup. Sync is a later ticket |
+| D10 | Default hand | `wsqyb`, with four others in Settings | Compared 12 writers on lesson-style sentences (`/mnt/project-files/pen-pad/handwriting-samples.png` in the project). `wsqyb` reads clearly and keeps punctuation; `xi7dy` is clearest but drops some punctuation |
+| D11 | Streaming | Not in v1: one request per turn at effort low, then the actions render in order | Simpler and testable with the mock. Streaming the first action is the next step if first ink takes longer than 4 seconds |
 
 ## Risks
 
