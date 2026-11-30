@@ -105,8 +105,12 @@ enum FootageScene: String {
         case .lesson:
             // A first lesson step: a number line, halved by one question.
             let ny = y + 250
-            let arc: [[Double]] = stride(from: 0.0, through: 1.0, by: 1.0 / 16).map { t in
-                [x + 300 + 300 * t, ny - 14 - 46 * sin(Double.pi * t)]
+            var arc: [[Double]] = []
+            for i in 0...16 {
+                let t = Double(i) / 16
+                let px: Double = x + 300 + 300 * t
+                let lift: Double = 46 * sin(Double.pi * t)
+                arc.append([px, ny - 14 - lift])
             }
             return BoardReply(
                 say: "", mode: "teach",
