@@ -71,6 +71,8 @@ enum Prefs {
 
     static var isUITest: Bool { ProcessInfo.processInfo.arguments.contains("-uitest") }
     static var forceMock: Bool { ProcessInfo.processInfo.arguments.contains("-mockClaude") }
+    /// A scripted demo for recording footage, set with the launch argument `-scene <name>`.
+    static var scene: String? { isUITest ? d.string(forKey: "scene") : nil }
 }
 
 /// The API key lives in the Keychain, never in UserDefaults, files or logs.

@@ -14,7 +14,9 @@ struct MockBrain: BoardBrain {
         }
         var reply: BoardReply
         let spoken = (input.spoken ?? "").lowercased()
-        if !hasKey && !Prefs.forceMock {
+        if let scene = Prefs.scene.flatMap(FootageScene.init(rawValue:)), let r = scene.reply(ink: ink) {
+            reply = r
+        } else if !hasKey && !Prefs.forceMock {
             reply = BoardReply(say: "I need a key first.", mode: "partner",
                                actions: [write("Hi! Add your Claude key in Settings, then write to me.", x: below.x, y: below.y)],
                                skill_map: SkillMap(topic: "", skills: []), notes: "", next: "")
@@ -43,5 +45,58 @@ struct MockBrain: BoardBrain {
         }
         let raw = String(decoding: try JSONEncoder().encode(reply), as: UTF8.self)
         return (reply, raw)
+    }
+}
+
+/// Scripted turns for recording marketing footage of the real app (UI tests only, `-scene <name>`).
+enum FootageScene: String {
+    case hero, leaves, lesson, ttt
+
+    /// What "you" write first, in the black pen.
+    var question: String {
+        switch self {
+        case .hero: return "how do I get it"
+        case .leaves: return "why do leaves change color"
+        case .lesson, .ttt: return "teach me binary search"
+        }
+    }
+
+    func reply(ink: CGRect) -> BoardReply? {
+        let x = Double(ink.minX), y = Double(ink.maxY) + 40
+        func write(_ text: String, x: Double, y: Double, width: Double = 700) -> BoardAction {
+            BoardAction(type: "write", text: text, x: x, y: y, width: width, shape: "none", points: [], color: "claude")
+        }
+        func draw(_ shape: String, _ points: [[Double]], color: String = "claude") -> BoardAction {
+            BoardAction(type: "draw", text: "", x: 0, y: 0, width: 0, shape: shape, points: points, color: color)
+        }
+        let underline = draw("line", [[Double(ink.minX) - 6, Double(ink.maxY) + 12], [Double(ink.maxX) + 10, Double(ink.maxY) + 8]])
+        switch self {
+        case .hero:
+            return BoardReply(say: "", mode: "partner",
+                              actions: [underline, write("Grab your iPad and Pencil. Then just write to me, like this.", x: x, y: y + 10)],
+                              skill_map: SkillMap(topic: "", skills: []), notes: "", next: "")
+        case .leaves:
+            // A leaf outline drawn beside the question, then the answer, an arrow, and a sticky to try.
+            let lx = Double(ink.maxX) + 120, ly = Double(ink.minY) - 10
+            let leaf: [[Double]] = [[lx, ly + 150], [lx + 20, ly + 80], [lx + 70, ly + 20], [lx + 140, ly], [lx + 150, ly + 60],
+                                    [lx + 120, ly + 120], [lx + 60, ly + 150], [lx, ly + 150]]
+            let vein: [[Double]] = [[lx, ly + 150], [lx + 60, ly + 90], [lx + 135, ly + 15]]
+            return BoardReply(
+                say: "", mode: "teach",
+                actions: [draw("line", leaf), draw("line", vein),
+                          write("Less sunlight, so the green fades. The yellow was hiding under it all summer!", x: x, y: y, width: 620),
+                          draw("arrow", [[x + 640, y + 40], [lx + 40, ly + 170]]),
+                          BoardAction(type: "sticky", text: "Try it: find one yellow leaf and one red leaf. Why is red different?",
+                                      x: lx + 40, y: y + 140, width: 240, shape: "none", points: [], color: "claude")],
+                skill_map: SkillMap(topic: "Why leaves change", skills: [
+                    Skill(name: "Chlorophyll is green", level: 2, focus: false),
+                    Skill(name: "Less daylight in fall", level: 1, focus: true),
+                    Skill(name: "Hidden yellow pigments", level: 1, focus: false),
+                    Skill(name: "Red is made new", level: 0, focus: false),
+                ]),
+                notes: "Leaves: covered chlorophyll and yellow.", next: "Find a red leaf")
+        case .lesson, .ttt:
+            return nil
+        }
     }
 }
