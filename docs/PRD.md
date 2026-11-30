@@ -75,6 +75,9 @@ Sticky note, text, image (Photos or Files), audio (record or import, with a tran
 | D9 | Data | Boards saved as files in the app's Documents folder, visible in the Files app, with an export button | A 7-day reinstall can wipe app data. Files are the backup. Sync is a later ticket |
 | D10 | Default hand | `wsqyb`, with four others in Settings | Compared 12 writers on lesson-style sentences (`/mnt/project-files/pen-pad/handwriting-samples.png` in the project). `wsqyb` reads clearly and keeps punctuation; `xi7dy` is clearest but drops some punctuation |
 | D11 | Streaming | Not in v1: one request per turn at effort low, then the actions render in order | Simpler and testable with the mock. Streaming the first action is the next step if first ink takes longer than 4 seconds |
+| D12 | Look and feel | Warm paper, floating capsules instead of bars (Liquid Glass on the iOS 26 SDK, a material otherwise), neutral ink tint, terracotta only for Claude, critically damped springs, haptics only on commits | Matches Freeform and FigJam: the board is the app and the chrome floats. One accent colour makes it obvious what Claude did |
+| D13 | Claude's presence | A pen nib that breathes while Claude thinks and rides the ink while Claude writes. No dots, no spinner in the bar | Feels like a person writing next to you, not a chat app waiting on a server |
+| D14 | Keeping momentum | Focus timer (15, 25, 45 min, no fail state), a faint "What are we working on?" on empty boards, a "pick up where you left off" card with Claude's one-line next step, one question per turn, "smaller" or "?" shrinks the step, and a quiet chime and star when a skill levels up. No streaks, points or notifications | Starting is the hard part; these lower the cost of starting and resuming without adding things to manage |
 
 ## Risks
 
