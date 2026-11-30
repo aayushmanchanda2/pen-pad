@@ -139,7 +139,7 @@ struct BoardScreen: View {
                 .accessibilityLabel("Boards")
                 .accessibilityIdentifier("backButton")
             Button { newName = session.board.name; renaming = true } label: {
-                Text(session.board.name.count > 28 ? session.board.name.prefix(27) + "…" : session.board.name)
+                Text(session.board.name.count > 28 ? String(session.board.name.prefix(27)) + "…" : session.board.name)
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(1)
