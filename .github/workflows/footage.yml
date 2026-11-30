@@ -30,20 +30,25 @@ jobs:
       - name: Generate the Xcode project
         working-directory: App
         run: xcodegen generate
-      - name: Boot a clean iPad simulator
+      - name: Pick an iPad simulator and start booting it
         run: |
           UDID=$(python3 .github/scripts/pick_simulator.py)
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl ui "$UDID" appearance light || true
-          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 \
-            --wifiBars 3 --wifiMode active --dataNetwork wifi || true
       - name: Build for testing
         run: |
           set -o pipefail
           xcodebuild build-for-testing -project App/PenPad.xcodeproj -scheme PenPad -destination "id=$UDID" \
             -derivedDataPath build/dd | xcbeautify --renderer github-actions
+      - name: Wait for the simulator, set a clean status bar
+        timeout-minutes: 8
+        run: |
+          # each call gets 2 minutes; a hung call is killed so the run goes on
+          t() { "$@" & p=$!; ( sleep 120; kill $p 2>/dev/null ) & w=$!; wait $p; r=$?; kill $w 2>/dev/null; return $r; }
+          t xcrun simctl bootstatus "$UDID" || echo "::warning::bootstatus did not finish"
+          t xcrun simctl ui "$UDID" appearance light || true
+          t xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 \
+            --wifiBars 3 --wifiMode active || true
       - name: Record each scene
         run: |
           mkdir -p clips
