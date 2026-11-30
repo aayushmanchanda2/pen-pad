@@ -1,0 +1,13 @@
+Pen Pad
+Copyright 2026 Aayush Manchanda
+
+This product includes a Swift port of, and the handwriting model weights from,
+PenGPT by Sam Greydanus (https://github.com/greydanus/pengpt), licensed under the
+Apache License, Version 2.0. See PenKit/LICENSE-PenGPT.
+  - PenKit/Sources/PenKit/Pen.swift and Ink.swift port inference/pen.py.
+  - PenKit/Sources/PenKit/Resources/hand.pen is hand.npz from PenGPT release
+    models-2026-11-16, repacked by tools/pack_pen.py (same int8 weights and scales).
+
+Teach mode's method (diagnostic, skill levels 0 to 5, one question at a time,
+spaced review) is adapted from the ideas in Jane Street's socratic-tutor skill
+(https://github.com/janestreet/agent_skills). No text from it is copied.
