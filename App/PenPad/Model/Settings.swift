@@ -26,6 +26,7 @@ struct Hand: Identifiable {
     static let all = [
         Hand(id: "wsqyb", label: "Clear cursive"),
         Hand(id: "xi7dy", label: "Neat print"),
+        Hand(id: "ip5mm", label: "Clean print"),
         Hand(id: "sam", label: "Sam (PenGPT's author)"),
         Hand(id: "g6h4k", label: "Round print"),
         Hand(id: "zzuj8", label: "Wide print"),
