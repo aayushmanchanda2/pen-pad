@@ -151,7 +151,7 @@ private struct ContinueCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(18)
-            .frame(height: 206)
+            .frame(maxWidth: 880, minHeight: 206, maxHeight: 206)
             .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.06), radius: 16, y: 6)
