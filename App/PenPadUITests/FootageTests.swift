@@ -1,6 +1,6 @@
 import XCTest
 
-/// Plays scripted scenes for marketing footage. Claude writes in hand ip5mm, the most legible PenGPT writer we found. CI records the simulator screen while each one runs
+/// Plays scripted scenes for marketing footage. Claude writes in hand ip5mm, the most legible PenGPT writer we found, at 56 pt (Settings allows 22 to 64) so the ink reads on video. CI records the simulator screen while each one runs
 /// (.github/workflows/footage.yml). Not part of the regular CI run.
 final class FootageTests: XCTestCase {
     override func setUp() {
@@ -9,7 +9,7 @@ final class FootageTests: XCTestCase {
 
     private func launch(_ scene: String) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-uitest", "-mockClaude", "-autoSend", "NO", "-scene", scene, "-hand", "ip5mm"]
+        app.launchArguments = ["-uitest", "-mockClaude", "-autoSend", "NO", "-scene", scene, "-hand", "ip5mm", "-inkSize", "56"]
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launch()
         return app
