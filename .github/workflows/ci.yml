@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  penkit-linux:
+    name: PenKit tests (Linux)
+    runs-on: ubuntu-latest
+    container: swift:6.1-noble
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test -c release
+        working-directory: PenKit
+
+  ios:
+    name: iPad app (build, UI tests, ipa)
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          brew install xcodegen xcbeautify
+      - name: Use Xcode 26 if the runner has it (native Liquid Glass on iPadOS 26)
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: PenKit tests (macOS)
+        working-directory: PenKit
+        run: swift test -c release
+      - name: Generate the Xcode project
+        working-directory: App
+        run: xcodegen generate
+      - name: Build the unsigned ipa
+        run: |
+          set -o pipefail
+          xcodebuild build -project App/PenPad.xcodeproj -scheme PenPad -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/device \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | xcbeautify --renderer github-actions
+          mkdir -p build/ipa/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/PenPad.app build/ipa/Payload/
+          (cd build/ipa && zip -qry ../PenPad.ipa Payload)
+          ls -la build/PenPad.ipa
+      - name: UI tests with screenshots
+        run: |
+          set -o pipefail
+          UDID=$(python3 .github/scripts/pick_simulator.py)
+          echo "Simulator $UDID"
+          TEST_RUNNER_SCREENSHOT_DIR="$PWD/screenshots" xcodebuild test -project App/PenPad.xcodeproj -scheme PenPad \
+            -destination "id=$UDID" -resultBundlePath build/UITests.xcresult | xcbeautify --renderer github-actions
+      - name: Export screenshots from the test results
+        if: always()
+        run: |
+          [ -d build/UITests.xcresult ] || exit 0
+          xcrun xcresulttool export attachments --path build/UITests.xcresult --output-path build/attachments || exit 0
+          python3 .github/scripts/name_attachments.py build/attachments screenshots
+          ls -la screenshots || true
+      - name: Publish screenshots to the ci-screenshots branch
+        if: always()
+        run: |
+          [ -d screenshots ] || exit 0
+          cd screenshots
+          git init -q -b ci-screenshots
+          git add .
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Screenshots for $GITHUB_SHA"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pen-pad-build
+          path: |
+            build/PenPad.ipa
+            screenshots
+          if-no-files-found: ignore
+      - name: Publish the ipa as the "latest" pre-release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/PenPad.ipa --prerelease --target "$GITHUB_SHA" \
+            --title "Pen Pad (latest build)" \
+            --notes "Unsigned build of $GITHUB_SHA. Install it with AppDrop and a free Apple ID."
