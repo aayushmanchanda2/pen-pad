@@ -210,13 +210,13 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
     // MARK: Claude's ink
 
     /// Draw strokes as if written, at `speed` board points per second, then keep them as PencilKit ink.
-    func animate(_ strokes: [PKStroke], speed: CGFloat) async {
+    func animate(_ strokes: [PKStroke], speed: CGFloat, withNib: Bool = true) async {
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-            animate(strokes, speed: speed) { done.resume() }
+            animate(strokes, speed: speed, withNib: withNib) { done.resume() }
         }
     }
 
-    private func animate(_ strokes: [PKStroke], speed: CGFloat, completion: @escaping () -> Void) {
+    private func animate(_ strokes: [PKStroke], speed: CGFloat, withNib: Bool = true, completion: @escaping () -> Void) {
         guard !strokes.isEmpty else { completion(); return }
         hideHint()
         let now = overlay.layer.convertTime(CACurrentMediaTime(), from: nil)
@@ -224,10 +224,12 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
         var t: CFTimeInterval = 0
         var layers: [CAShapeLayer] = []
         var lastEnd: CGPoint?
-        let pen = nib ?? NibView(zoom: canvas.zoomScale)
-        if nib == nil { overlay.addSubview(pen) }
-        nib = pen
-        pen.stopThinking()
+        let pen = withNib ? (nib ?? NibView(zoom: canvas.zoomScale)) : NibView(zoom: canvas.zoomScale)
+        if withNib {
+            if nib == nil { overlay.addSubview(pen) }
+            nib = pen
+            pen.stopThinking()
+        }
         let ease = CAMediaTimingFunction(name: .easeInEaseOut)
         for s in strokes {
             let pts = s.path.map(\.location)
@@ -274,7 +276,7 @@ final class BoardCanvasView: UIView, PKCanvasViewDelegate, UIPencilInteractionDe
             }
             t += reduceMotion ? 0.02 : duration
         }
-        if let e = lastEnd { pen.center = e }
+        if withNib, let e = lastEnd { pen.center = e }
         DispatchQueue.main.asyncAfter(deadline: .now() + t + 0.05) { [weak self] in
             if let self {
                 var d = self.canvas.drawing

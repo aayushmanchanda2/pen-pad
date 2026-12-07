@@ -3,7 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Prefs.modelKey) private var model = ClaudeModel.opus.rawValue
-    @AppStorage(Prefs.handKey) private var hand = "wsqyb"
+    @AppStorage(Prefs.handKey) private var hand = "ip5mm"
     @AppStorage(Prefs.inkSizeKey) private var inkSize = 34.0
     @AppStorage(Prefs.autoSendKey) private var autoSend = true
     @AppStorage(Prefs.autoSendDelayKey) private var autoSendDelay = 1.5

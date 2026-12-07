@@ -406,24 +406,35 @@ final class BoardSession: ObservableObject {
             let m = c * 0.25
             paths.append([CGPoint(x: x0 + m, y: y0 + m), CGPoint(x: x0 + c - m, y: y0 + c - m)])
             paths.append([CGPoint(x: x0 + c - m, y: y0 + m), CGPoint(x: x0 + m, y: y0 + c - m)])
+            let grid = paths.map { Self.stroke(Self.densify($0, step: 6), color: .black, width: 3) }
+            if Prefs.scene != nil { await canvas.animate(grid, speed: 900, withNib: false); return }
             var d = canvas.canvas.drawing
-            d.strokes += paths.map { Self.stroke(Self.densify($0, step: 6), color: .black, width: 3) }
+            d.strokes += grid
             canvas.canvas.drawing = d
             return
         }
         guard let pen = await PenEngine.shared.value else { return }
-        let words = PenKit.layout(pen.write("teach me binary search", writer: "xi7dy"), lineWidth: 12)
+        let scene = Prefs.scene.flatMap(FootageScene.init(rawValue:))
+        let question = scene?.question ?? "teach me binary search"
+        let words = PenKit.layout(pen.write(question, writer: "xi7dy"), lineWidth: 12)
         let all = words.flatMap { $0 }
         guard let minX = all.map(\.x).min(), let minY = all.map(\.y).min() else { return }
         let unit = lh / 0.55
         let origin = CGPoint(x: v.minX + v.width * 0.12, y: v.minY + v.height * 0.18)
-        var d = canvas.canvas.drawing
+        var strokes: [PKStroke] = []
         for w in words {
             for r in strokeRanges(w) {
-                d.strokes.append(Self.stroke(w[r].map { CGPoint(x: origin.x + ($0.x - minX) * unit, y: origin.y + ($0.y - minY) * unit) },
-                                             color: .black, width: max(1.2, lh * 0.075)))
+                strokes.append(Self.stroke(w[r].map { CGPoint(x: origin.x + ($0.x - minX) * unit, y: origin.y + ($0.y - minY) * unit) },
+                                           color: .black, width: max(1.2, lh * 0.075)))
             }
         }
+        if scene != nil {
+            // Footage: write the question out stroke by stroke, like a hand, with no Claude nib.
+            await canvas.animate(strokes, speed: lh * 12, withNib: false)
+            return
+        }
+        var d = canvas.canvas.drawing
+        d.strokes += strokes
         canvas.canvas.drawing = d
     }
 }
