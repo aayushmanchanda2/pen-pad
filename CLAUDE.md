@@ -9,3 +9,7 @@ Before you design, build or review UI, read `.claude/skills/apple-hig/SKILL.md`,
 - Use system components (SwiftUI, PencilKit) first. They pick up Liquid Glass, Dynamic Type and accessibility settings on their own.
 - If you break a HIG rule on purpose, name the rule and say why in the PR.
 - To get Apple's current text for a page, run `python3 .claude/skills/apple-hig/scripts/hig.py <slug>`.
+
+## Security
+
+`docs/SECURITY.md` is the threat model. Read it before you touch the API key, what is sent to Claude, what Claude may do on the board, or CI, and before you add a security control.
